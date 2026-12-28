@@ -3,12 +3,13 @@
 <Badge type="tip" text="main (PX4 v2.0)" />
 
 Mission route planning lets a vehicle use the uploaded mission as a _route_: the path through the position items of the mission, up to the first landing item.
-Two features use the route:
+Three features use the route.
 
 - [Smart mission rejoin](#smart-mission-rejoin), for multicopters, fixed-wings and VTOL vehicles: rejoin the mission after leaving it, for example after manual repositioning or a GoTo.
   Enable it with [MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN) (off by default).
 - [Route-following Return](#route-following-return), for multicopters, fixed-wings and VTOL vehicles: follow the mission route to a [rally point](../flying/plan_safety_points.md), to the mission landing, or back to Home.
   Select it with [RTL_TYPE=7](../flight_modes/return.md#rtl_type_7).
+- [Mission Return](../flight_modes/mission_return.md) follows the route back to Home or on to the mission landing, independently of `RTL_TYPE`.
 
 ## Quick Start {#quick-start}
 
@@ -341,6 +342,10 @@ The distance to Home includes both the route back to the first position item (of
 For example, if the first item is 150 m back along the route and Home is another 300 m from it, a mission landing 250 m ahead wins.
 The mission landing also wins a tie.
 
+[Mission Return](../flight_modes/mission_return.md) skips the rally point search.
+Its default goal is Home.
+With [MIS_RTN_GOAL](../advanced_config/parameter_reference.md#MIS_RTN_GOAL) set to `1`, it compares the two route distances without adding the fixed-wing U-turn penalty.
+
 ### Altitude {#route-following-altitude}
 
 When following the mission route to a rally point or Home, Return flies the final leg level and descends above the goal.
@@ -462,7 +467,7 @@ A VTOL returns like a multicopter in multicopter mode and like a fixed-wing in f
 
 - It flies each leg in the flight mode that the mission sets for it, also backwards along the route.
   It changes the mode at the branch-in point, as in [Smart Mission Rejoin](#rejoin-vtol), and at the waypoints where the mission changes it.
-- If route-following Return starts during a front transition, the VTOL can complete the transition for a forward-flight leg.
+- If route-following Return or Mission Return starts during a front transition, the VTOL can complete the transition for a forward-flight leg.
   It brakes to hover for a hover leg, a turn in hover, a direct landing or a hold.
 - It changes to fixed-wing mode only if it can then fly at least 300 m in that mode, up to the goal or the next change to multicopter mode.
   Otherwise it would fly past that point, so it continues in multicopter mode until the mission next changes to fixed-wing mode.

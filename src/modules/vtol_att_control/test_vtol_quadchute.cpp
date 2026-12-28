@@ -309,21 +309,27 @@ TEST_F(VtolPusherFailureTest, PusherAssistBelowThresholdIsNoPusherFailure)
 TEST_F(VtolPusherFailureTest, ReturnDeniesOnlyExternalFrontTransitions)
 {
 	VtolAttitudeControl attc;
-	commandTransition(attc, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC, false); // after the command of an earlier test
-	setNavState(attc, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
 
-	commandTransition(attc, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW, true);
-	EXPECT_FALSE(attc.is_fixed_wing_requested());
+	for (const auto state : {vehicle_status_s::NAVIGATION_STATE_AUTO_RTL, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN}) {
+		commandTransition(attc, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC, false);
+		setNavState(attc, state);
 
-	commandTransition(attc, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW, false);
-	EXPECT_TRUE(attc.is_fixed_wing_requested());
+		commandTransition(attc, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW, true);
+		EXPECT_FALSE(attc.is_fixed_wing_requested());
+
+		commandFrontTransition(attc);
+		EXPECT_TRUE(attc.is_fixed_wing_requested());
+	}
 }
 
-// The route follower decides whether to keep the transition. A conventional Return always cancels it.
+// Both route followers decide whether to keep the transition. A conventional Return always cancels it.
 TEST_F(VtolPusherFailureTest, FrontTransitionOnReturnEntry)
 {
 	VtolAttitudeControl attc;
 	startFrontTransition(attc);
+	setNavState(attc, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN);
+	EXPECT_TRUE(attc.is_fixed_wing_requested());
+
 	const param_t rtl_type = param_find("RTL_TYPE");
 	const int32_t route = 7;
 	ASSERT_EQ(param_set(rtl_type, &route), PX4_OK);

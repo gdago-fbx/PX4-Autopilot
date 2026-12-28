@@ -50,9 +50,9 @@
 #include <mathlib/mathlib.h>
 #include <px4_platform_common/events.h>
 
-RtlMissionSafePointFollow::RtlMissionSafePointFollow(Navigator *navigator) :
+RtlMissionSafePointFollow::RtlMissionSafePointFollow(Navigator *navigator, uint8_t nav_state) :
 	// The items come from the route cache, so no Dataman window.
-	RtlBase(navigator, 0)
+	RtlBase(navigator, 0, nav_state)
 {
 }
 
@@ -72,12 +72,13 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	_plan = {};
 	_plan_failure = mission_route::FailureReason::kInputsNotReady;
 
-	// Mission accepted this mission with its fence, and the fence, items and rally points are loaded.
+	// Mission Return never uses rally points, even during an upload of new ones.
 	const MissionRouteCache &route_cache = _navigator->get_mission_route_cache();
+	const bool rally_points_ready = isMissionReturn()
+					|| (route_cache.safePointsReady() && route_cache.safePointsId() == mission.safe_points_id);
 	const bool inputs_ready = isMissionValid() && (_navigator->get_mission_result()->geofence_id == mission.geofence_id)
 				  && _navigator->get_geofence().isReadyForPathChecks()
-				  && route_cache.missionItemsReady(mission) && route_cache.safePointsReady()
-				  && (route_cache.safePointsId() == mission.safe_points_id);
+				  && route_cache.missionItemsReady(mission) && rally_points_ready;
 
 	if (!inputs_ready) {
 		return;
@@ -93,6 +94,12 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	request.direct_goal_acceptance_radius_m = (request.is_fixed_wing ? circle_radius_m : 0.f) + request.acceptance_radius_m;
 	request.lands_as_fixed_wing = request.is_vtol ? !_navigator->get_nav_force_vt_param() : request.is_fixed_wing;
 	request.altitude_acceptance_radius_m = _navigator->get_altitude_acceptance_radius();
+
+	if (isMissionReturn()) {
+		using Goals = mission_route::RtlRouteRequest::Goals;
+		request.goals = _navigator->missionReturnConsidersLanding() ? Goals::kHomeOrMissionLanding : Goals::kHome;
+		request.fw_u_turn_penalty_m = 0.f; // compare flight distances, still plan the turn
+	}
 
 	if (home_position.valid_hpos) {
 		request.home_lat = home_position.lat;
@@ -115,7 +122,7 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 
 loiter_point_s RtlMissionSafePointFollow::selectLandingApproach(const mission_route::RtlRouteRequest &request) const
 {
-	if (!request.is_vtol) {
+	if (!request.is_vtol || _plan.goal_type != mission_route::GoalType::kSafePoint) {
 		return {};
 	}
 
@@ -166,7 +173,7 @@ bool RtlMissionSafePointFollow::isPlanUpToDate(const mission_s &mission) const
 	const home_position_s &home = *_navigator->get_home_position();
 	const bool same_home = matrix::isEqual(matrix::Vector2d{home.lat, home.lon}, _planned_home_lat_lon, DBL_EPSILON);
 
-	return matchesMissionSource(mission) && mission.safe_points_id == _mission.safe_points_id
+	return matchesMissionSource(mission) && (isMissionReturn() || mission.safe_points_id == _mission.safe_points_id)
 	       && mission.geofence_id == _mission.geofence_id && same_home;
 }
 
