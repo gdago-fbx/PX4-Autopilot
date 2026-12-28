@@ -9,9 +9,10 @@ In this return type a vehicle ascends to a minimum safe altitude above obstructi
 If the destination is a mission landing pattern, the vehicle will then follow the pattern to land.
 If the destination is a rally point or the home location, the vehicle will fly to that destination and land.
 
-The vehicle will return using the flying mode (MC or FW) it was using at the point when return mode was triggered.
-Only [route-following return](../flight_modes/return.md#rtl_type_7) (`RTL_TYPE=7`) changes the mode on the way: it flies each leg of the mission in its planned mode.
-Generally it will follow the same return mode behaviour of the corresponding vehicle type, but will always transition to MC mode (if needed) before landing.
+By default the vehicle returns in the flight mode (MC or FW) it was using when Return started and transitions to MC mode if needed before landing.
+[Route-following Return](../concept/mission_route_planning.md#route-following-vtol) (`RTL_TYPE=7`) with the mission route cache follows the planned flight mode of each leg.
+When it starts during a front transition, the VTOL can complete the transition if the route continues in forward flight.
+It brakes for a hover leg, a turn in hover, a direct landing or a hold.
 
 VTOL supports the [other PX4 return types](../flight_modes/return.md#return_types), including home/rally point return, mission path, closest safe destination and [route-following return](../flight_modes/return.md#rtl_type_7).
 The default type is recommended.

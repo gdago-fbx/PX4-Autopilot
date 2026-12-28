@@ -1063,7 +1063,7 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 	const bool joins_on_final_approach = request.lands_as_fixed_wing && candidate.goal_type == GoalType::kMissionLand
 					     && goal_path.first_item.nav_cmd == NAV_CMD_LAND;
 
-	if (joins_on_final_approach && request.is_fixed_wing) {
+	if (joins_on_final_approach && (request.is_fixed_wing || request.in_transition_to_fw)) {
 		const Position &approach_start = projection_context.route_segment_positions.start;
 		goal_path.first_item = firstRouteItem(projection_context.route_projection.segment.start, approach_start);
 		projection_context.route_projection.projection = approach_start;
@@ -1104,6 +1104,31 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 		if (status == FailureReason::kNone) {
 			const FirstRouteItem last{candidate.branch_off_mission_item_index, NAV_CMD_INVALID, candidate.branch_off_position};
 			status = planTurnOntoRoute(_provider, _path_checker, request, projection_context, last, candidate, goal_path);
+		}
+	}
+
+	// A hover turn already starts by braking. Otherwise distinguish the first maneuver from a transition at the join.
+	if (request.in_transition_to_fw && candidate.u_turn.type == UTurnType::kNone) {
+		matrix::Vector2f to_goal{};
+		get_vector_to_next_waypoint(request.vehicle_position.lat, request.vehicle_position.lon,
+					    candidate.goal_position.lat, candidate.goal_position.lon, &to_goal(0), &to_goal(1));
+		const bool brake_for_landing = to_goal.norm() <= request.braking_distance_m + request.acceptance_radius_m;
+
+		if (candidate.skipsRoute()) {
+			// The shortcut bypasses the route's U-turn. Brake if flying away from the goal.
+			candidate.start_in_hover = candidate.shortcut != RouteShortcut::kDirectToLegAltitude || brake_for_landing
+						   || to_goal.dot(request.velocity_ne_m_s) < 0.f;
+
+		} else {
+			const bool climb = requiresInitialClimb(candidate.join_position.alt - request.vehicle_position.alt,
+								request.altitude_acceptance_radius_m);
+			const uint8_t leg_state = projection_context.projected_segment_vtol_state;
+			candidate.start_in_hover = climb || leg_state == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC
+						   || (isLandingCmd(goal_path.first_item.nav_cmd) && brake_for_landing);
+
+			if (candidate.start_in_hover) {
+				candidate.vtol_transition_action = vtolTransitionActionForState(leg_state, false);
+			}
 		}
 	}
 

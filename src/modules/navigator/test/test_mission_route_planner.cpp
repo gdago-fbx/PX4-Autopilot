@@ -1250,6 +1250,7 @@ TEST_F(MissionRoutePlannerTest, ShortcutToHomeUsesTheFinalLeg)
 		{"climbing above Home", 2.f, kAlt - 90.f, RouteShortcut::kDirect},
 		{"near Home and 19 m below the leg", 2.f, kAlt - 19.f, RouteShortcut::kDirect},
 		{"near Home and 30 m above the leg", 2.f, kAlt + 30.f, RouteShortcut::kDirect},
+		{"within braking distance", 25.f, kAlt, RouteShortcut::kDirectToLegAltitude},
 		{"on the leg to Home", 150.f, kAlt, RouteShortcut::kDirectToLegAltitude},
 		{"19 m below the leg", 150.f, kAlt - 19.f, RouteShortcut::kDirectToLegAltitude},
 		{"20 m below the leg", 150.f, kAlt - 20.f, RouteShortcut::kDirectToLegAltitude},
@@ -1275,6 +1276,19 @@ TEST_F(MissionRoutePlannerTest, ShortcutToHomeUsesTheFinalLeg)
 		EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
 		EXPECT_FALSE(plan.skipsRoute());
 		EXPECT_EQ(plan.branch_off_mission_item_index, 0);
+
+		// A VTOL already accelerating can finish its transition on the 150 m final leg unless it needs to climb first.
+		checker.path_clear = true;
+		request.is_vtol = true;
+		request.in_transition_to_fw = true;
+		request.braking_distance_m = 30.f;
+		request.velocity_ne_m_s = {-15.f, 0.f};
+		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.start_in_hover, c.expected != RouteShortcut::kDirectToLegAltitude || c.north_m < request.braking_distance_m);
+
+		request.velocity_ne_m_s = {15.f, 0.f};
+		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_TRUE(plan.start_in_hover);
 	}
 }
 
@@ -2336,6 +2350,7 @@ TEST_F(MissionRoutePlannerTest, VtolUturnPenaltyAcrossTransitionStates)
 		int expected_safe_point_index;
 		bool expected_reversed;
 		mission_route::VtolTransitionAction expected_action;
+		bool start_in_hover{false};
 	};
 
 	using Action = mission_route::VtolTransitionAction;
@@ -2343,8 +2358,8 @@ TEST_F(MissionRoutePlannerTest, VtolUturnPenaltyAcrossTransitionStates)
 	const VtolUturnCase cases[] = {
 		// FW on an MC segment: no penalty (a u-turn would BT + FT, then re-BT at the segment).
 		{"FwOnMcSegmentSkipsPenalty", true, true, false, kVtolMc, 0, true, Action::kBackTransition},
-		// Transitioning to FW toward an MC segment: same skip as FW.
-		{"TransitionToFwOnMcSegmentSkipsPenalty", true, false, true, kVtolMc, 0, true, Action::kBackTransition},
+		// Already transitioning: brake now, without a second request at the join.
+		{"TransitionToFwOnMcSegmentSkipsPenalty", true, false, true, kVtolMc, 0, true, Action::kNone, true},
 		// MC never u-turns and needs no transition for an MC segment.
 		{"McOnMcSegmentNoPenaltyNoAction", true, false, false, kVtolMc, 0, true, Action::kNone},
 		// MC toward a FW segment: still no penalty. The rally point is 220 m away, too close for a front transition.
@@ -2380,6 +2395,7 @@ TEST_F(MissionRoutePlannerTest, VtolUturnPenaltyAcrossTransitionStates)
 		EXPECT_EQ(plan.safe_point_index, test_case.expected_safe_point_index);
 		EXPECT_EQ(plan.direction_reversed, test_case.expected_reversed);
 		EXPECT_EQ(plan.vtol_transition_action, test_case.expected_action);
+		EXPECT_EQ(plan.start_in_hover, test_case.start_in_hover);
 	}
 }
 

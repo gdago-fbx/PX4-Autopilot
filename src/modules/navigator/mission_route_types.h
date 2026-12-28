@@ -186,6 +186,7 @@ struct RtlRoutePlan : MissionResumePlan {
 	/** Mission item replaced by branch_off_position: segment end nominally, segment start in reverse. */
 	int32_t branch_off_mission_item_index{-1};
 	RouteShortcut shortcut{RouteShortcut::kNone};
+	bool start_in_hover{false}; /**< Stop an ongoing front transition before the first maneuver. */
 
 	bool skipsRoute() const { return shortcut != RouteShortcut::kNone; }
 

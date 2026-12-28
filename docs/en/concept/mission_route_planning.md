@@ -462,6 +462,8 @@ A VTOL returns like a multicopter in multicopter mode and like a fixed-wing in f
 
 - It flies each leg in the flight mode that the mission sets for it, also backwards along the route.
   It changes the mode at the branch-in point, as in [Smart Mission Rejoin](#rejoin-vtol), and at the waypoints where the mission changes it.
+- If route-following Return starts during a front transition, the VTOL can complete the transition for a forward-flight leg.
+  It brakes to hover for a hover leg, a turn in hover, a direct landing or a hold.
 - It changes to fixed-wing mode only if it can then fly at least 300 m in that mode, up to the goal or the next change to multicopter mode.
   Otherwise it would fly past that point, so it continues in multicopter mode until the mission next changes to fixed-wing mode.
 - If it changes to fixed-wing mode within `NAV_ACC_RAD` of a waypoint, for example above a delivery point where Return started, it goes on to the next waypoint.
