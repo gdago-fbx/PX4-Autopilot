@@ -721,10 +721,10 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 			     ((_mission_item.nav_cmd == NAV_CMD_VTOL_LAND)
 			      || (_mission_item.nav_cmd == NAV_CMD_LAND));
 
-	bool needs_vtol_landing = _vehicle_status_sub.get().is_vtol &&
-				  (_vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) &&
-				  (_mission_item.nav_cmd == NAV_CMD_VTOL_LAND) &&
-				  !_land_detected_sub.get().landed;
+	const vehicle_status_s &status = _vehicle_status_sub.get();
+	const bool needs_vtol_landing = status.is_vtol && (_mission_item.nav_cmd == NAV_CMD_VTOL_LAND)
+					&& (status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING || status.in_transition_to_fw)
+					&& !_land_detected_sub.get().landed;
 
 	// Start the approach on entry to the landing item, after an inserted climb, or after Return's branch-off, circle or wait.
 	// Outside the landing site's acceptance radius, MOVE_TO_LAND flies the multicopter level to a point above the site.
@@ -858,10 +858,12 @@ void MissionBase::handleVtolTransition(WorkItemType &new_work_item_type, mission
 	const bool vtol_takeoff = _mission_item.nav_cmd == NAV_CMD_VTOL_TAKEOFF;
 
 	if (_work_item_type != WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING) {
-		/* turn towards the waypoint before MC to FW transition, unless it is skipped after a quadchute */
+		// A command to stop a front transition must reach the vehicle without waiting for alignment.
+		const bool to_fixed_wing = vtol_takeoff || int(_mission_item.params[0]) == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW;
+
 		if (_vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
 		    && !_land_detected_sub.get().landed
-		    && (vtol_takeoff || num_found_items > 0u)
+		    && to_fixed_wing && (vtol_takeoff || num_found_items > 0u)
 		    && !_navigator->front_transition_inhibited()) {
 
 			new_work_item_type = WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING;
